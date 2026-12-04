@@ -57,7 +57,7 @@
   const closeBtn = $("#closeKaraokeBtn");
 
   // ===========================================================
-  // APP STATE
+  // APPLICATION STATE
   // ===========================================================
 
   let db = null;
@@ -88,6 +88,7 @@
       wakeLock.addEventListener("release", () => {
         wakeLock = null;
       });
+
     } catch {
       // Denied or OS-restricted.
     }
@@ -119,6 +120,7 @@
 
   // ===========================================================
   // MEDIA SESSION API
+  // Bluetooth, Android notifications, lock-screen and car controls
   // ===========================================================
 
   function setupMediaSessionHandlers() {
@@ -176,8 +178,7 @@
 
       mediaEl.currentTime = Math.min(
         mediaEl.duration,
-        mediaEl.currentTime +
-          (details.seekOffset ?? 10)
+        mediaEl.currentTime + (details.seekOffset ?? 10)
       );
     });
 
@@ -186,8 +187,7 @@
 
       mediaEl.currentTime = Math.max(
         0,
-        mediaEl.currentTime -
-          (details.seekOffset ?? 10)
+        mediaEl.currentTime - (details.seekOffset ?? 10)
       );
     });
   }
@@ -196,12 +196,11 @@
     if (!("mediaSession" in navigator)) return;
     if (typeof MediaMetadata === "undefined") return;
 
-    navigator.mediaSession.metadata =
-      new MediaMetadata({
-        title: track.title ?? "Untitled",
-        artist: "Shenyin",
-        album: getActivePlaylist()?.name ?? ""
-      });
+    navigator.mediaSession.metadata = new MediaMetadata({
+      title: track.title ?? "Untitled",
+      artist: "Shenyin",
+      album: getActivePlaylist()?.name ?? ""
+    });
   }
 
   mediaEl.addEventListener("play", () => {
@@ -328,7 +327,7 @@
   // ===========================================================
   // INDEXEDDB
   //
-  // Database name, version and stores remain unchanged.
+  // Existing database name, version and stores preserved.
   // ===========================================================
 
   function openDB() {
@@ -560,6 +559,12 @@
     btnShuffle.disabled = !enabled;
 
     fileInput.disabled = !activePlaylistId;
+
+    // NEW: Language shuffle requires at least two tracks.
+
+    btnShuffleByLanguage.disabled =
+      !enabled ||
+      (getActivePlaylist()?.trackIds.length ?? 0) < 2;
   }
 
   function getActivePlaylist() {
@@ -576,10 +581,12 @@
         storageInfoEl.textContent =
           `Storage: ${bytesToHuman(est.usage ?? NaN)} / ` +
           `${bytesToHuman(est.quota ?? NaN)}`;
+
       } else {
         storageInfoEl.textContent =
           "Storage: estimate unavailable";
       }
+
     } catch {
       storageInfoEl.textContent =
         "Storage: estimate unavailable";
@@ -587,10 +594,14 @@
   }
 
   // ===========================================================
-  // IMPORT / MIGRATION PROGRESS DIALOG
+  // PROGRESS DIALOG
   //
-  // Entirely generated from JavaScript.
-  // No index.html or styles.js modification required.
+  // Used for:
+  // - Startup migration
+  // - Media imports
+  // - Language shuffle
+  //
+  // Generated entirely from JavaScript.
   // ===========================================================
 
   function openStorageProgress(title) {
@@ -690,8 +701,6 @@
       marginTop: "16px"
     });
 
-    // Prevent closing during import or migration.
-
     dialog.addEventListener("cancel", event => {
       event.preventDefault();
     });
@@ -718,8 +727,6 @@
       lastPercent: 0
     };
 
-    // Native modal blocks the rest of the application.
-
     dialog.showModal();
   }
 
@@ -742,8 +749,6 @@
         0,
         100
       );
-
-      // Keep overall progress monotonic.
 
       storageDialog.lastPercent = Math.max(
         storageDialog.lastPercent,
@@ -768,6 +773,7 @@
     if (storageDialog) {
       storageDialog.dialog.close();
       storageDialog.dialog.remove();
+
       storageDialog = null;
     }
 
@@ -800,6 +806,7 @@
     if (!failed) {
       ui.progress.value = 100;
       ui.percentage.textContent = "100%";
+
     } else {
       ui.progress.value = ui.lastPercent;
       ui.percentage.textContent = "Errors detected";
@@ -813,6 +820,7 @@
       ui.button.onclick = () => {
         window.location.reload();
       };
+
     } else {
       ui.button.textContent = "Done";
       ui.button.onclick = closeStorageProgress;
@@ -870,8 +878,6 @@
       ? mime
       : "";
 
-    // Legacy data URL support.
-
     if (/^data:/i.test(encoded)) {
       const comma = encoded.indexOf(",");
 
@@ -896,8 +902,6 @@
 
       encoded = encoded.slice(comma + 1);
     }
-
-    // Only create a cleaned string when necessary.
 
     if (/[\t\n\f\r ]/.test(encoded)) {
       encoded = encoded.replace(
@@ -946,6 +950,7 @@
         for (let i = 0; i < binary.length; i++) {
           bytes[i] = binary.charCodeAt(i);
         }
+
       } catch {
         throw new Error(
           "Invalid or corrupted Base64 media."
@@ -1038,9 +1043,6 @@
 
   // ===========================================================
   // COMMIT MIGRATED TRACK
-  //
-  // Preserve ID, title, timestamps and other metadata.
-  // Replace only the stored media representation.
   // ===========================================================
 
   function commitMigratedTrack(
@@ -1049,6 +1051,7 @@
   ) {
     return atomicStorageWrite(
       [STORES.tracks],
+
       (transaction, abort) => {
         const store =
           transaction.objectStore(STORES.tracks);
@@ -1158,10 +1161,8 @@
   // ===========================================================
   // STARTUP MIGRATION
   //
-  // Runs before normal application initialization.
   // Existing Blob records are left unchanged.
   // One transaction per migrated track.
-  // Safe to resume after an interrupted migration.
   // ===========================================================
 
   async function migrateLegacyAudioStorage() {
@@ -1230,8 +1231,6 @@
               : ""
           );
 
-        // Preserve an existing binary representation.
-
         if (track.blob instanceof Blob) {
           convertedBlob = track.blob;
 
@@ -1266,6 +1265,7 @@
           const decoded = await base64ToBlob(
             source.value,
             mime,
+
             (completed, length) => {
               const fraction =
                 (
@@ -1275,9 +1275,7 @@
 
               updateStorageProgress(
                 `Migrating ${index + 1}/${total}: ${title}`,
-
                 index + fraction * 0.9,
-
                 total
               );
             }
@@ -1376,6 +1374,7 @@
             `${bytesToHuman(event.loaded)} / ` +
             `${bytesToHuman(event.total)}`
           );
+
         } else {
           report(
             0,
@@ -1408,7 +1407,7 @@
   // ===========================================================
   // PREPARE JSON IMPORT
   //
-  // Original version 1 JSON format.
+  // Original JSON version 1 format.
   //
   // Progress allocation per file:
   //  0% - 20% : file reading
@@ -1444,10 +1443,12 @@
 
     try {
       data = JSON.parse(text);
+
     } catch (error) {
       throw new Error(
         `Invalid JSON: ${error.message}`
       );
+
     } finally {
       text = null;
     }
@@ -1534,6 +1535,7 @@
             );
           }
         );
+
       } catch (error) {
         throw new Error(
           `Track ${index + 1}/${total} "${title}": ` +
@@ -1590,9 +1592,6 @@
 
   // ===========================================================
   // PREPARE DIRECT AUDIO / VIDEO IMPORT
-  //
-  // Files are already Blob objects.
-  // No Base64 conversion required.
   // ===========================================================
 
   function prepareMediaImport(file) {
@@ -1619,10 +1618,8 @@
   // ===========================================================
   // ATOMIC IMPORT
   //
-  // Both track records and playlist record are committed
+  // Track records and playlist record are committed
   // in the same IndexedDB transaction.
-  //
-  // If any write fails, all writes for this file roll back.
   // ===========================================================
 
   async function commitImportedTracks({
@@ -1729,7 +1726,6 @@
               );
 
               // Remain inside IndexedDB callbacks.
-              // Never yield outside an active transaction.
 
               writeNextTrack();
             };
@@ -1754,8 +1750,6 @@
           writeNextTrack();
 
         } else {
-          // Read the latest playlist from the database.
-
           const request =
             playlistStore.get(playlistId);
 
@@ -1785,8 +1779,6 @@
       }
     );
 
-    // Only reached when transaction.oncomplete fires.
-
     report(
       1,
       "Database commit complete."
@@ -1797,10 +1789,6 @@
 
   // ===========================================================
   // SEQUENTIAL IMPORT CONTROLLER
-  //
-  // Imports JSON files first, then audio/video files.
-  // Processes one file at a time.
-  // Displays progress and individual failures.
   // ===========================================================
 
   async function runStorageImports(
@@ -1877,9 +1865,6 @@
         const label =
           `File ${fileIndex + 1}/${totalFiles}: ${file.name}`;
 
-        // Global progress across all selected files.
-        // Reserve final 5% for application refresh.
-
         const report = (fraction, message) => {
           const globalFraction =
             (
@@ -1889,9 +1874,7 @@
 
           updateStorageProgress(
             `${label}\n${message}`,
-
             globalFraction * 95,
-
             100
           );
         };
@@ -1949,8 +1932,6 @@
               committedPlaylistId;
           }
 
-          // Release imported media references.
-
           records.length = 0;
 
           report(
@@ -1985,9 +1966,6 @@
           }
 
           await yieldToUI();
-
-          // Continue with the next selected file.
-          // Failed file transaction is rolled back.
         }
       }
 
@@ -1998,11 +1976,9 @@
       );
 
       if (newPlaylistId) {
-        // Stop playback of the previous playlist before
-        // switching to the newly imported playlist.
-
         try {
           await stopPlayback();
+
         } catch (error) {
           console.warn(
             "[Shenyin] Playback cleanup:",
@@ -2054,8 +2030,6 @@
       );
     }
 
-    // Final import report.
-
     const report = [
       `Imported tracks: ${importedTracks}`,
       `Successful files: ${successes.length}`,
@@ -2088,6 +2062,7 @@
     }
 
     const hasErrors = failures.length > 0;
+
     const hasWarnings =
       hasErrors || skipped.length > 0;
 
@@ -2152,6 +2127,7 @@
           playbackRate: mediaEl.playbackRate,
           position: cur
         });
+
       } catch {
         // Not supported on all platforms.
       }
@@ -2240,9 +2216,6 @@
   // ===========================================================
 
   function saveLastPlaybackState() {
-    // Prevent startup migration from overwriting the
-    // previously saved listening position.
-
     if (!startupReady) return;
 
     try {
@@ -2255,9 +2228,6 @@
 
           ? p.trackIds[currentIndex]
           : null;
-
-      // If the app restored a track but has not loaded its
-      // media yet, preserve that track's stored position.
 
       let currentTime =
         Number.isFinite(mediaEl.currentTime)
@@ -2279,6 +2249,7 @@
             currentTime =
               Number(previous.currentTime) || 0;
           }
+
         } catch {
           // Ignore invalid previous state.
         }
@@ -2323,6 +2294,7 @@
           trackListEl.clientHeight
         ) {
           trackListEl.scrollTop = scrollTop;
+
         } else {
           window.scrollTo(0, scrollTop);
         }
@@ -2336,6 +2308,7 @@
   function clearLastPlaybackState() {
     try {
       localStorage.removeItem(LAST_STATE_KEY);
+
     } catch {
       // Ignore persistence errors.
     }
@@ -2652,6 +2625,7 @@
       btnPlayThis.title = "Play this track";
 
       btnPlayThis.onclick = () => {
+        if (storageBusy) return;
         playIndex(i);
       };
 
@@ -2753,6 +2727,9 @@
 
   // ===========================================================
   // COPY TRACK TO ANOTHER PLAYLIST
+  //
+  // Each playlist keeps its independent track record.
+  // No shared track IDs or media reference counting.
   // ===========================================================
 
   async function copyTrackToPlaylist(trackId) {
@@ -2872,7 +2849,7 @@
   }
 
   // ===========================================================
-  // REORDER TRACKS
+  // REORDER TRACKS MANUALLY
   // ===========================================================
 
   async function moveTrack(index, delta) {
@@ -3091,8 +3068,6 @@
   // EXPORT PLAYLIST
   //
   // JSON version 1 preserved exactly.
-  //
-  // IndexedDB Blob -> Base64 JSON
   // ===========================================================
 
   async function exportPlaylist(playlistId) {
@@ -3234,9 +3209,6 @@
       STORES.tracks,
       trackId
     );
-
-    // Avoid playing a stale track if the active playlist
-    // changed while IndexedDB was reading the media.
 
     const latestPlaylist =
       getActivePlaylist();
@@ -3392,7 +3364,7 @@
   }
 
   // ===========================================================
-  // SHUFFLE
+  // ORIGINAL RANDOM PLAYBACK
   // ===========================================================
 
   function getRandomTrackIndex(
@@ -3491,6 +3463,662 @@
 
         : "🔀 OFF";
   }
+
+  // ===========================================================
+  // NEW FEATURE: LANGUAGE DETECTION
+  //
+  // Priority:
+  // 1. Japanese: Hiragana or Katakana
+  // 2. Russian: Cyrillic
+  // 3. Chinese: Han characters
+  // 4. Latin: all letters use Latin script
+  // 5. Other
+  //
+  // No external API or dependency.
+  // ===========================================================
+
+  function detectTrackLanguage(title) {
+    const text = String(
+      title ?? ""
+    ).normalize("NFC");
+
+    // Japanese.
+
+    if (
+      /[\p{Script=Hiragana}\p{Script=Katakana}]/u
+        .test(text)
+    ) {
+      return "japanese";
+    }
+
+    // Russian / Cyrillic.
+
+    if (/\p{Script=Cyrillic}/u.test(text)) {
+      return "russian";
+    }
+
+    // Chinese / Han characters.
+
+    if (/\p{Script=Han}/u.test(text)) {
+      return "chinese";
+    }
+
+    // Latin: English, French, Spanish, Malagasy, etc.
+    // Punctuation, numbers and symbols are ignored.
+
+    const letters =
+      text.match(/\p{L}/gu) || [];
+
+    if (
+      letters.length > 0 &&
+
+      letters.every(letter =>
+        /\p{Script=Latin}/u.test(letter)
+      )
+    ) {
+      return "latin";
+    }
+
+    // Korean, Arabic, Greek, numeric titles, etc.
+
+    return "other";
+  }
+
+  // ===========================================================
+  // NEW FEATURE: FISHER-YATES SHUFFLE
+  //
+  // Randomise tracks within each language bucket.
+  // ===========================================================
+
+  function shuffleLanguageBucket(array) {
+    const shuffled = [...array];
+
+    for (
+      let i = shuffled.length - 1;
+      i > 0;
+      i--
+    ) {
+      const j = Math.floor(
+        Math.random() * (i + 1)
+      );
+
+      [shuffled[i], shuffled[j]] =
+        [shuffled[j], shuffled[i]];
+    }
+
+    return shuffled;
+  }
+
+  // ===========================================================
+  // NEW FEATURE: PROPORTIONAL LANGUAGE MIXING
+  //
+  // Objectives:
+  // 1. Preserve every track occurrence.
+  // 2. Minimise consecutive same-language tracks.
+  // 3. Respect original language proportions.
+  // 4. Randomise the sequence.
+  //
+  // Complexity: O(n) for five fixed language categories.
+  // ===========================================================
+
+  function mixLanguageBuckets(groups) {
+    const buckets = Object.values(groups).map(
+      group => shuffleLanguageBucket(group)
+    );
+
+    const counts = buckets.map(
+      bucket => bucket.length
+    );
+
+    const remaining = [...counts];
+
+    const total = counts.reduce(
+      (sum, count) => sum + count,
+      0
+    );
+
+    const result = [];
+
+    let previousLanguage = -1;
+
+    // Calculate the minimum number of unavoidable
+    // same-language transitions in the remaining sequence.
+
+    function minimumRepeats(left, lastLanguage) {
+      return Math.max(
+        0,
+
+        ...remaining.map((count, index) =>
+          2 * count -
+          left -
+          (index === lastLanguage ? 0 : 1)
+        )
+      );
+    }
+
+    for (
+      let step = 0;
+      step < total;
+      step++
+    ) {
+      let bestLanguage = -1;
+      let bestCost = Infinity;
+      let bestScore = -Infinity;
+
+      for (
+        let language = 0;
+        language < buckets.length;
+        language++
+      ) {
+        if (remaining[language] === 0) {
+          continue;
+        }
+
+        // Simulate selecting this language.
+
+        remaining[language]--;
+
+        const cost =
+          Number(language === previousLanguage) +
+
+          minimumRepeats(
+            total - step - 1,
+            language
+          );
+
+        remaining[language]++;
+
+        const used =
+          counts[language] -
+          remaining[language];
+
+        // Expected language count at this position,
+        // according to its original playlist proportion.
+
+        const expected =
+          (step + 1) *
+          counts[language] /
+          total;
+
+        const deficit =
+          expected - used;
+
+        // Random variation between eligible categories.
+
+        const score =
+          deficit +
+          Math.random() * 0.5;
+
+        // First optimise consecutive-language transitions.
+        // Then optimise proportional distribution.
+
+        if (
+          cost < bestCost ||
+
+          (
+            cost === bestCost &&
+            score > bestScore
+          )
+        ) {
+          bestLanguage = language;
+          bestCost = cost;
+          bestScore = score;
+        }
+      }
+
+      if (bestLanguage === -1) {
+        throw new Error(
+          "Unable to generate language mix."
+        );
+      }
+
+      remaining[bestLanguage]--;
+
+      result.push(
+        buckets[bestLanguage][
+          remaining[bestLanguage]
+        ]
+      );
+
+      previousLanguage = bestLanguage;
+    }
+
+    return result;
+  }
+
+  // ===========================================================
+  // NEW FEATURE: VALIDATE SHUFFLED TRACK ORDER
+  //
+  // Compare occurrence counts rather than just array length.
+  // This also preserves repeated track IDs, if any exist.
+  // ===========================================================
+
+  function validateShuffledOrder(
+    originalOrder,
+    newOrder
+  ) {
+    if (
+      originalOrder.length !==
+      newOrder.length
+    ) {
+      return false;
+    }
+
+    const occurrences = new Map();
+
+    for (const id of originalOrder) {
+      occurrences.set(
+        id,
+        (occurrences.get(id) || 0) + 1
+      );
+    }
+
+    for (const id of newOrder) {
+      const count = occurrences.get(id) || 0;
+
+      if (count === 0) return false;
+
+      if (count === 1) {
+        occurrences.delete(id);
+
+      } else {
+        occurrences.set(id, count - 1);
+      }
+    }
+
+    return occurrences.size === 0;
+  }
+
+  // ===========================================================
+  // NEW FEATURE: SHUFFLE ACTIVE PLAYLIST BY LANGUAGE
+  //
+  // Only playlist.trackIds is reordered.
+  // No Blob writes.
+  // No additional persistent audio storage.
+  // No database migration.
+  // ===========================================================
+
+  async function shufflePlaylistByLanguage() {
+    if (
+      !startupReady ||
+      storageBusy ||
+      isReorderingTrack
+    ) {
+      return;
+    }
+
+    const p = getActivePlaylist();
+
+    if (!p || p.trackIds.length < 2) {
+      return;
+    }
+
+    const originalOrder = [...p.trackIds];
+
+    const scrollTop =
+      trackListEl.scrollTop ||
+      window.scrollY;
+
+    const groups = {
+      chinese: [],
+      russian: [],
+      japanese: [],
+      latin: [],
+      other: []
+    };
+
+    let committed = false;
+
+    openStorageProgress("Mix languages");
+
+    try {
+      const total = originalOrder.length;
+
+      // -------------------------------------------------------
+      // STEP 1: Detect language of every track.
+      // -------------------------------------------------------
+
+      for (let i = 0; i < total; i++) {
+        const trackId = originalOrder[i];
+
+        const track = await idbGet(
+          STORES.tracks,
+          trackId
+        );
+
+        if (!track) {
+          throw new Error(
+            `Track ${trackId} could not be found.`
+          );
+        }
+
+        const language =
+          detectTrackLanguage(track.title);
+
+        groups[language].push(trackId);
+
+        updateStorageProgress(
+          `Analysing track ${i + 1}/${total}\n` +
+          `${track.title || "Untitled"} — ${language}`,
+
+          (i + 1) / total * 80,
+
+          100
+        );
+
+        if ((i + 1) % 20 === 0) {
+          await yieldToUI();
+        }
+      }
+
+      // -------------------------------------------------------
+      // STEP 2: Calculate language distribution.
+      // -------------------------------------------------------
+
+      const counts = Object.fromEntries(
+        Object.entries(groups).map(
+          ([language, tracks]) => [
+            language,
+            tracks.length
+          ]
+        )
+      );
+
+      console.info(
+        "[Shenyin] Language distribution:",
+        counts
+      );
+
+      const distribution = [
+        ["Chinese", counts.chinese],
+        ["Russian", counts.russian],
+        ["Japanese", counts.japanese],
+        ["Latin", counts.latin],
+        ["Other", counts.other]
+      ];
+
+      if (storageDialog) {
+        storageDialog.details.textContent =
+          distribution
+            .map(([language, count]) => {
+              return (
+                `${language}: ${count} ` +
+                `(${(count / total * 100).toFixed(1)}%)`
+              );
+            })
+            .join("\n");
+      }
+
+      updateStorageProgress(
+        "Calculating proportional language mix…",
+        85,
+        100
+      );
+
+      await yieldToUI();
+
+      // -------------------------------------------------------
+      // STEP 3: Generate new track order.
+      // -------------------------------------------------------
+
+      const newOrder =
+        mixLanguageBuckets(groups);
+
+      if (
+        !validateShuffledOrder(
+          originalOrder,
+          newOrder
+        )
+      ) {
+        throw new Error(
+          "Shuffle validation failed. Original order preserved."
+        );
+      }
+
+      // Calculate the resulting same-language transitions.
+
+      const languageByTrackId = new Map();
+
+      for (
+        const [language, ids]
+        of Object.entries(groups)
+      ) {
+        for (const id of ids) {
+          languageByTrackId.set(
+            id,
+            language
+          );
+        }
+      }
+
+      let actualRepeats = 0;
+
+      for (
+        let i = 1;
+        i < newOrder.length;
+        i++
+      ) {
+        if (
+          languageByTrackId.get(newOrder[i]) ===
+
+          languageByTrackId.get(newOrder[i - 1])
+        ) {
+          actualRepeats++;
+        }
+      }
+
+      const minimumPossibleRepeats =
+        Math.max(
+          0,
+
+          2 * Math.max(
+            ...Object.values(counts)
+          ) - total - 1
+        );
+
+      if (
+        actualRepeats !==
+        minimumPossibleRepeats
+      ) {
+        throw new Error(
+          "Language distribution validation failed."
+        );
+      }
+
+      updateStorageProgress(
+        "Saving shuffled playlist…",
+        90,
+        100
+      );
+
+      // -------------------------------------------------------
+      // STEP 4: Save only the playlist's trackIds array.
+      //
+      // Preserve timestamps and playlist metadata.
+      // -------------------------------------------------------
+
+      let updatedPlaylist;
+
+      await atomicStorageWrite(
+        [STORES.playlists],
+
+        (transaction, abort) => {
+          const store =
+            transaction.objectStore(
+              STORES.playlists
+            );
+
+          const request = store.get(p.id);
+
+          request.onsuccess = () => {
+            try {
+              const latest = request.result;
+
+              if (!latest) {
+                throw new Error(
+                  "Playlist no longer exists."
+                );
+              }
+
+              const unchanged =
+                Array.isArray(latest.trackIds) &&
+
+                latest.trackIds.length ===
+                  originalOrder.length &&
+
+                latest.trackIds.every(
+                  (id, index) =>
+                    id === originalOrder[index]
+                );
+
+              if (!unchanged) {
+                throw new Error(
+                  "Playlist changed during shuffle. Retry."
+                );
+              }
+
+              updatedPlaylist = {
+                ...latest,
+                trackIds: newOrder
+              };
+
+              store.put(updatedPlaylist);
+
+            } catch (error) {
+              abort(error);
+            }
+          };
+        }
+      );
+
+      committed = true;
+
+      // -------------------------------------------------------
+      // STEP 5: Preserve currently selected / playing track.
+      // -------------------------------------------------------
+
+      const currentTrackId =
+        currentIndex >= 0
+          ? originalOrder[currentIndex]
+          : null;
+
+      const playlistIndex =
+        playlists.findIndex(
+          playlist => playlist.id === p.id
+        );
+
+      if (playlistIndex !== -1) {
+        playlists[playlistIndex] =
+          updatedPlaylist;
+      }
+
+      currentIndex = currentTrackId
+        ? newOrder.indexOf(currentTrackId)
+        : -1;
+
+      // Save the current track with its new playlist position.
+
+      saveLastPlaybackState();
+
+      // -------------------------------------------------------
+      // STEP 6: Refresh track display.
+      //
+      // Do not stop or restart playback.
+      // Do not modify the existing Rnd mode.
+      // -------------------------------------------------------
+
+      updateStorageProgress(
+        "Refreshing playlist…",
+        95,
+        100
+      );
+
+      await renderTracks();
+
+      closeStorageProgress();
+
+      requestAnimationFrame(() => {
+        if (
+          trackListEl.scrollHeight >
+          trackListEl.clientHeight
+        ) {
+          trackListEl.scrollTop = scrollTop;
+
+        } else {
+          window.scrollTo(0, scrollTop);
+        }
+
+        saveLastPlaybackState();
+      });
+
+      console.info(
+        "[Shenyin] Language shuffle complete:",
+        {
+          total,
+          counts,
+          actualRepeats,
+          minimumPossibleRepeats
+        }
+      );
+
+    } catch (error) {
+      console.error(
+        "[Shenyin] Language shuffle failed:",
+        error
+      );
+
+      finishStorageProgress({
+        title: "Shuffle failed",
+
+        message: committed
+
+          ? "Order saved, but interface refresh failed. Reload the app."
+
+          : "Playlist order has not been changed.",
+
+        details:
+          storageErrorMessage(error),
+
+        failed: true
+      });
+    }
+  }
+
+  // ===========================================================
+  // NEW FEATURE: CREATE LANGUAGE SHUFFLE BUTTON
+  //
+  // No modification to index.html or styles.js.
+  // Insert the button next to Add media.
+  // ===========================================================
+
+  const btnShuffleByLanguage =
+    document.createElement("button");
+
+  btnShuffleByLanguage.id =
+    "btnShuffleByLanguage";
+
+  btnShuffleByLanguage.className =
+    "btn btn--ghost";
+
+  btnShuffleByLanguage.textContent =
+    "🌐 Mix languages";
+
+  btnShuffleByLanguage.title =
+    "Shuffle playlist proportionally by language";
+
+  btnShuffleByLanguage.type = "button";
+
+  btnShuffleByLanguage.disabled = true;
+
+  btnShuffleByLanguage.addEventListener(
+    "click",
+    shufflePlaylistByLanguage
+  );
+
+  fileInput.insertAdjacentElement(
+    "afterend",
+    btnShuffleByLanguage
+  );
 
   // ===========================================================
   // EVENT WIRING
@@ -3639,6 +4267,15 @@
     async event => {
       if (!startupReady || storageBusy) return;
 
+      // Accept commands only from the existing karaoke iframe.
+
+      if (
+        event.origin !== KARAOKE_ORIGIN ||
+        event.source !== getKaraokeFrameWindow()
+      ) {
+        return;
+      }
+
       const msg = event.data || {};
 
       const action =
@@ -3773,8 +4410,6 @@
 
       await yieldToUI();
 
-      // Keep the existing database and schema.
-
       db = await openDB();
 
       // Mandatory migration BEFORE application access.
@@ -3810,11 +4445,7 @@
 
       await refreshStorageInfo();
 
-      // Register existing OS/Bluetooth controls.
-
       setupMediaSessionHandlers();
-
-      // Application becomes accessible only here.
 
       startupReady = true;
 
